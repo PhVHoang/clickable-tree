@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/time.h>
@@ -326,8 +327,31 @@ typedef struct {
     int rows, cols;
     Entries popup;
     int last_click; long long last_click_ms;
+    char query[128]; size_t query_len;
+    char saved_query[128];
+    bool searching;
+    int search_origin;
 } View;
 static void close_popup(View *v) { free_entries(&v->popup); v->popup_for = -1; }
+static bool name_matches(const char *name, const char *query) {
+    size_t len = strlen(query);
+    for (; *name; name++) if (strncasecmp(name, query, len) == 0) return true;
+    return false;
+}
+static int find_match(const Nodes *nodes, const char *query, int start, int step) {
+    if (!*query) return -1;
+    for (size_t n = 0; n < nodes->len; n++) {
+        int i = (start + (int)n * step + (int)nodes->len) % (int)nodes->len;
+        const Node *node = &nodes->items[i];
+        const char *name = node->name;
+        if (node->depth == 0) {
+            const char *base = strrchr(name, '/');
+            if (base && base[1]) name = base + 1;
+        }
+        if (name_matches(name, query)) return i;
+    }
+    return -1;
+}
 static void show_popup(View *v, const Nodes *nodes, const Options *o, int index) {
     close_popup(v);
     v->popup = read_entries(nodes->items[index].path, o, true);
@@ -399,7 +423,14 @@ static void draw_view(FILE *out, View *v, const Nodes *nodes, const Options *o) 
         }
     }
     fprintf(out, "\033[%d;1H\033[0m", v->rows);
-    draw_clipped(out, "j/k move  Space/Right preview  Enter cd  Esc/Left close  q quit", v->cols);
+    if (v->searching) {
+        char prompt[sizeof(v->query) + 24];
+        snprintf(prompt, sizeof(prompt), "/%s%s", v->query,
+                 v->query_len && find_match(nodes, v->query, v->selected, 1) < 0 ? "  (no match)" : "");
+        draw_clipped(out, prompt, v->cols);
+    } else {
+        draw_clipped(out, "j/k move  / search  n/N match  Space/Right preview  Enter cd  Esc close  q quit", v->cols);
+    }
     fflush(out);
 }
 static bool in_popup(const View *v, int x, int y) {
@@ -407,8 +438,11 @@ static bool in_popup(const View *v, int x, int y) {
            y >= v->popup_row && y < v->popup_row + v->popup_height;
 }
 static int read_event(int fd, int *x, int *y, bool *click) {
+    static int pending = -1;
     unsigned char ch;
-    ssize_t n = read(fd, &ch, 1);
+    ssize_t n;
+    if (pending >= 0) { ch = (unsigned char)pending; pending = -1; n = 1; }
+    else n = read(fd, &ch, 1);
     if (n <= 0) return 0;
     *click = false;
     if (ch != 27) return ch;
@@ -416,6 +450,10 @@ static int read_event(int fd, int *x, int *y, bool *click) {
     while (len < sizeof(seq) - 1) {
         n = read(fd, &seq[len], 1);
         if (n <= 0) break;
+        if (len == 0 && seq[0] != '[' && seq[0] != 'O') {
+            pending = seq[0];
+            return 27;
+        }
         if ((seq[len] >= '@' && seq[len] <= '~') && len >= 1) { len++; break; }
         len++;
     }
@@ -430,10 +468,10 @@ static int read_event(int fd, int *x, int *y, bool *click) {
             if (kind == 'M' && button == 65) return 'J';
         }
     }
-    if (len == 2 && seq[0] == '[' && seq[1] == 'A') return 'k';
-    if (len == 2 && seq[0] == '[' && seq[1] == 'B') return 'j';
-    if (len == 2 && seq[0] == '[' && seq[1] == 'C') return 'l';
-    if (len == 2 && seq[0] == '[' && seq[1] == 'D') return 'h';
+    if (len == 2 && seq[0] == '[' && seq[1] == 'A') return 256;
+    if (len == 2 && seq[0] == '[' && seq[1] == 'B') return 257;
+    if (len == 2 && seq[0] == '[' && seq[1] == 'C') return 258;
+    if (len == 2 && seq[0] == '[' && seq[1] == 'D') return 259;
     if (len == 3 && seq[0] == '[' && seq[1] == '5' && seq[2] == '~') return 'K';
     if (len == 3 && seq[0] == '[' && seq[1] == '6' && seq[2] == '~') return 'J';
     return 27;
@@ -449,6 +487,26 @@ static int interactive(const Nodes *nodes, const Options *o) {
         if (redraw || resized) { resized = 0; draw_view(out, &v, nodes, o); redraw = false; }
         int x = 0, y = 0; bool click = false;
         int key = read_event(tty_fd, &x, &y, &click);
+        if (key == 3 || key == 26) break;
+        if (v.searching) {
+            if (key == 27) {
+                v.selected = v.search_origin; v.searching = false;
+                strcpy(v.query, v.saved_query); v.query_len = strlen(v.query);
+            }
+            else if (key == '\r' || key == '\n') v.searching = false;
+            else if (key == 127 || key == 8) {
+                if (v.query_len) v.query[--v.query_len] = '\0';
+            } else if (key >= 32 && key <= 126 && v.query_len + 1 < sizeof(v.query)) {
+                v.query[v.query_len++] = (char)key;
+                v.query[v.query_len] = '\0';
+            } else continue;
+            if (v.searching) {
+                int match = find_match(nodes, v.query, v.search_origin + 1, 1);
+                v.selected = match >= 0 ? match : v.search_origin;
+            }
+            close_popup(&v); v.last_click = -1; redraw = true;
+            continue;
+        }
         if (click && !o->keyboard_only) {
             if (in_popup(&v, x, y)) continue;
             int i = v.top + y - 1;
@@ -462,14 +520,23 @@ static int interactive(const Nodes *nodes, const Options *o) {
             } else { close_popup(&v); v.last_click = -1; }
             redraw = true;
         } else if (key == 'q' || key == 3 || key == 26) break;
-        else if (key == 'j' || key == 'k' || key == 'J' || key == 'K') {
+        else if (key == '/') {
+            v.searching = true; v.search_origin = v.selected;
+            strcpy(v.saved_query, v.query);
+            v.query_len = 0; v.query[0] = '\0';
+            close_popup(&v); redraw = true;
+        } else if (key == 'n' || key == 'N') {
+            int step = key == 'n' ? 1 : -1;
+            int match = find_match(nodes, v.query, v.selected + step, step);
+            if (match >= 0) { v.selected = match; close_popup(&v); redraw = true; }
+        } else if (key == 'j' || key == 'k' || key == 'J' || key == 'K' || key == 256 || key == 257) {
             int step = (key == 'J' || key == 'K') ? 5 : 1;
-            int next = v.selected + ((key == 'j' || key == 'J') ? step : -step);
+            int next = v.selected + ((key == 'j' || key == 'J' || key == 257) ? step : -step);
             if (next < 0) next = 0;
             if (next >= (int)nodes->len) next = (int)nodes->len - 1;
             if (next >= 0 && next < (int)nodes->len) v.selected = next;
             close_popup(&v); v.last_click = -1; redraw = true;
-        } else if (key == ' ' || key == 'l') {
+        } else if (key == ' ' || key == 'l' || key == 258) {
             if (nodes->items[v.selected].is_dir) {
                 if (v.popup_for == v.selected) close_popup(&v);
                 else show_popup(&v, nodes, o, v.selected);
@@ -477,7 +544,7 @@ static int interactive(const Nodes *nodes, const Options *o) {
             }
         } else if (key == '\r' || key == '\n') {
             if (nodes->items[v.selected].is_dir) { chosen = v.selected; break; }
-        } else if (key == 27 || key == 'h') { close_popup(&v); redraw = true; }
+        } else if (key == 27 || key == 'h' || key == 259) { close_popup(&v); redraw = true; }
     }
     close_popup(&v);
     fclose(out);
