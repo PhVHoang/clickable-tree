@@ -73,6 +73,11 @@ Esc or Left closes the box; pressing Space or Right again also toggles it off.
 Page Up/Down moves five rows, and `q`, Ctrl-C, or Ctrl-Z exits. The box does
 not open files.
 
+Press `/` to search names in the displayed tree. ASCII matches are case-insensitive
+and update as you type. Enter keeps the selected match; Esc restores the
+previous selection. After searching, `n` and `N` jump to the next and previous
+matches, wrapping around the tree. Search respects the current tree options.
+
 With a mouse, one click previews a directory and a second click on that same
 directory within 450 ms changes the shell directory. The wheel moves five rows.
 

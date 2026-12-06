@@ -154,3 +154,48 @@ check_shell("bash", "shell/ctree.bash")
 check_shell("zsh", "shell/ctree.zsh")
 check_shell("bash", "shell/ctree.bash", keyboard=True)
 check_shell("zsh", "shell/ctree.zsh", keyboard=True)
+
+
+def check_search(keys, expected):
+    read_fd, write_fd = os.pipe()
+    child, pty_master = pty.fork()
+    if child == 0:
+        os.close(read_fd)
+        os.dup2(write_fd, 1)
+        os.close(write_fd)
+        os.environ["TERM"] = "xterm"
+        os.execv("./ctree", ["./ctree", "--emit-cd", "--keyboard-only", "-L", "1", root])
+    os.close(write_fd)
+    try:
+        read_until(pty_master, b"/ search")
+        os.write(pty_master, keys)
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            done, status = os.waitpid(child, os.WNOHANG)
+            if done:
+                assert os.waitstatus_to_exitcode(status) == 0
+                result = os.read(read_fd, 4096)
+                assert result == os.fsencode(expected) + b"\0", result
+                return
+            ready, _, _ = select.select([pty_master], [], [], 0.05)
+            if ready:
+                try:
+                    os.read(pty_master, 65536)
+                except OSError:
+                    pass
+        raise AssertionError("search did not exit")
+    finally:
+        try:
+            os.kill(child, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        os.close(read_fd)
+        os.close(pty_master)
+
+
+check_search(b"/SPA\r\r", os.path.join(root, "space dir"))
+check_search(b"/spx\x7face\r\r", os.path.join(root, "space dir"))
+check_search(b"/s\rn\r", os.path.join(root, "space dir"))
+check_search(b"/s\rN\r", os.path.join(root, "space dir"))
+check_search(b"/zzz\r\r", root)
+check_search(b"/space\x1b\r", root)
