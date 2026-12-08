@@ -33,20 +33,22 @@ func roundedRect(_ rect: NSRect, radius: CGFloat, color: NSColor) {
 
 struct Scene {
     let selected: Int
-    let popup: Bool
+    let popupPage: Int?
     let shell: Bool
+    let search: String?
     let hint: String
     let duration: Double
 }
 
 let scenes = [
-    Scene(selected: 0, popup: false, shell: false, hint: "ctree ~/Projects", duration: 1.3),
-    Scene(selected: 1, popup: false, shell: false, hint: "↓  navigate", duration: 0.8),
-    Scene(selected: 2, popup: false, shell: false, hint: "↓  navigate", duration: 0.8),
-    Scene(selected: 2, popup: true, shell: false, hint: "Space  preview children", duration: 2.0),
-    Scene(selected: 2, popup: false, shell: false, hint: "Esc  close preview", duration: 0.8),
-    Scene(selected: 2, popup: true, shell: false, hint: "Click  preview • click again to enter", duration: 2.0),
-    Scene(selected: 2, popup: false, shell: true, hint: "Enter  change the current shell directory", duration: 2.2),
+    Scene(selected: 0, popupPage: nil, shell: false, search: nil, hint: "ctree ~/Projects", duration: 1.2),
+    Scene(selected: 2, popupPage: nil, shell: false, search: "/click", hint: "/click  search by name", duration: 1.7),
+    Scene(selected: 2, popupPage: nil, shell: false, search: nil, hint: "Enter  keep the match", duration: 0.9),
+    Scene(selected: 2, popupPage: 0, shell: false, search: nil, hint: "Space  preview children 1–4", duration: 1.7),
+    Scene(selected: 2, popupPage: 1, shell: false, search: nil, hint: "PgDown  scroll to children 5–8", duration: 2.0),
+    Scene(selected: 2, popupPage: 0, shell: false, search: nil, hint: "Wheel up  scroll back", duration: 1.4),
+    Scene(selected: 2, popupPage: 0, shell: false, search: nil, hint: "Click again  enter directory", duration: 1.2),
+    Scene(selected: 2, popupPage: nil, shell: true, search: nil, hint: "Enter  change the current shell directory", duration: 2.2),
 ]
 
 let tree = [
@@ -89,21 +91,25 @@ func makeFrame(_ scene: Scene) -> CGImage {
                  font: index == scene.selected ? bold : regular)
         }
 
-        if scene.popup {
-            roundedRect(NSRect(x: 458, y: 180, width: 370, height: 194), radius: 9,
+        if let page = scene.popupPage {
+            roundedRect(NSRect(x: 458, y: 156, width: 370, height: 218), radius: 9,
                         color: NSColor(calibratedRed: 0.075, green: 0.09, blue: 0.12, alpha: 1))
             yellow.setStroke()
-            let border = NSBezierPath(roundedRect: NSRect(x: 458, y: 180, width: 370, height: 194),
+            let border = NSBezierPath(roundedRect: NSRect(x: 458, y: 156, width: 370, height: 218),
                                       xRadius: 9, yRadius: 9)
             border.lineWidth = 2
             border.stroke()
             text("clickable-tree/", 482, 332, color: yellow, font: bold)
-            text("├── docs/", 482, 290)
-            text("├── shell/", 482, 252)
-            text("├── ctree.c", 482, 214)
-            text("└── README.md", 482, 176)
+            text("\(page * 4 + 1)–\(page * 4 + 4)/8", 730, 337, color: muted, font: small)
+            let children = page == 0
+                ? ["docs/", "shell/", "ctree.c", "README.md"]
+                : ["tests/", "Makefile", "LICENSE", "CHANGELOG.md"]
+            for (index, child) in children.enumerated() {
+                text("\(index == 3 ? "└" : "├")── \(child)", 482, 290 - CGFloat(index * 38))
+            }
         }
-        text("j/k move   Space/Right preview   Enter cd   q quit", 58, 78, color: muted, font: small)
+        text(scene.search ?? "j/k move   / search   PgUp/Dn scroll   Enter cd   q quit",
+             58, 78, color: scene.search == nil ? muted : yellow, font: small)
     }
 
     roundedRect(NSRect(x: 248, y: 28, width: 404, height: 39), radius: 18,

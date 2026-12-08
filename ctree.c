@@ -324,6 +324,7 @@ static long long now_ms(void) {
 }
 typedef struct {
     int top, selected, popup_for, popup_row, popup_height, popup_col, popup_width;
+    int popup_top;
     int rows, cols;
     Entries popup;
     int last_click; long long last_click_ms;
@@ -332,7 +333,15 @@ typedef struct {
     bool searching;
     int search_origin;
 } View;
-static void close_popup(View *v) { free_entries(&v->popup); v->popup_for = -1; }
+static void close_popup(View *v) { free_entries(&v->popup); v->popup_for = -1; v->popup_top = 0; }
+static void scroll_popup(View *v, int step) {
+    int max_top = (int)v->popup.len - (v->popup_height - 2);
+    if (max_top < 0) max_top = 0;
+    int next = v->popup_top + step;
+    if (next < 0) next = 0;
+    if (next > max_top) next = max_top;
+    v->popup_top = next;
+}
 static bool name_matches(const char *name, const char *query) {
     size_t len = strlen(query);
     for (; *name; name++) if (strncasecmp(name, query, len) == 0) return true;
@@ -383,6 +392,9 @@ static void draw_view(FILE *out, View *v, const Nodes *nodes, const Options *o) 
         if (shown == 0) shown = 1;
         if (shown > 9) shown = 9;
         if (shown > available) shown = available;
+        int max_top = (int)v->popup.len - shown;
+        if (max_top < 0) max_top = 0;
+        if (v->popup_top > max_top) v->popup_top = max_top;
         int height = shown + 2;
         int row = anchor + 1;
         if (row + height - 1 > content) row = anchor - height;
@@ -399,14 +411,12 @@ static void draw_view(FILE *out, View *v, const Nodes *nodes, const Options *o) 
             } else {
                 char *line;
                 if (v->popup.len == 0) line = xstrdup("(empty)");
-                else if (y == height - 2 && (int)v->popup.len > shown) {
-                    line = xstrdup("...");
-                } else if (y - 1 < (int)v->popup.len) {
-                    Entry *e = &v->popup.items[y - 1];
+                else {
+                    Entry *e = &v->popup.items[v->popup_top + y - 1];
                     size_t cap = strlen(e->name) + 4;
                     line = xmalloc(cap);
                     snprintf(line, cap, "%s%s", e->name, e->is_dir ? "/" : "");
-                } else line = xstrdup("...");
+                }
                 /* Fill the interior first; cursor positioning prevents stale text. */
                 for (int x = 0; x < width - 2; x++) fputc(' ', out);
                 fprintf(out, "\033[%d;%dH", row + y, col + 1);
@@ -427,6 +437,13 @@ static void draw_view(FILE *out, View *v, const Nodes *nodes, const Options *o) 
         char prompt[sizeof(v->query) + 24];
         snprintf(prompt, sizeof(prompt), "/%s%s", v->query,
                  v->query_len && find_match(nodes, v->query, v->selected, 1) < 0 ? "  (no match)" : "");
+        draw_clipped(out, prompt, v->cols);
+    } else if (v->popup_height) {
+        char prompt[128];
+        int end = v->popup_top + v->popup_height - 2;
+        if (end > (int)v->popup.len) end = (int)v->popup.len;
+        snprintf(prompt, sizeof(prompt), "Preview %d-%d/%zu  PgUp/Dn or wheel scroll  Space/Right preview  Esc close",
+                 v->popup.len ? v->popup_top + 1 : 0, end, v->popup.len);
         draw_clipped(out, prompt, v->cols);
     } else {
         draw_clipped(out, "j/k move  / search  n/N match  Space/Right preview  Enter cd  Esc close  q quit", v->cols);
@@ -464,8 +481,10 @@ static int read_event(int fd, int *x, int *y, bool *click) {
             if (button == 0 && kind == 'm') {
                 *x = mx; *y = my; *click = true; return 0;
             }
-            if (kind == 'M' && button == 64) return 'K';
-            if (kind == 'M' && button == 65) return 'J';
+            if (kind == 'M' && (button == 64 || button == 65)) {
+                *x = mx; *y = my;
+                return button == 64 ? 260 : 261;
+            }
         }
     }
     if (len == 2 && seq[0] == '[' && seq[1] == 'A') return 256;
@@ -529,9 +548,15 @@ static int interactive(const Nodes *nodes, const Options *o) {
             int step = key == 'n' ? 1 : -1;
             int match = find_match(nodes, v.query, v.selected + step, step);
             if (match >= 0) { v.selected = match; close_popup(&v); redraw = true; }
-        } else if (key == 'j' || key == 'k' || key == 'J' || key == 'K' || key == 256 || key == 257) {
+        } else if (v.popup_height && (key == 'J' || key == 'K' ||
+                   ((key == 260 || key == 261) && in_popup(&v, x, y)))) {
+            scroll_popup(&v, key == 'J' || key == 261 ? 5 : -5);
+            redraw = true;
+        } else if (key == 'j' || key == 'k' || key == 'J' || key == 'K' ||
+                   key == 256 || key == 257 || key == 260 || key == 261) {
             int step = (key == 'J' || key == 'K') ? 5 : 1;
-            int next = v.selected + ((key == 'j' || key == 'J' || key == 257) ? step : -step);
+            if (key == 260 || key == 261) step = 5;
+            int next = v.selected + ((key == 'j' || key == 'J' || key == 257 || key == 261) ? step : -step);
             if (next < 0) next = 0;
             if (next >= (int)nodes->len) next = (int)nodes->len - 1;
             if (next >= 0 && next < (int)nodes->len) v.selected = next;
