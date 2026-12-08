@@ -4,7 +4,7 @@
 in an interactive terminal, lets you inspect and enter directories with a
 keyboard or mouse. It builds on macOS and Linux with a C compiler and `make`.
 
-![ctree interactive demo](docs/assets/ctree-demo.gif)
+![ctree search, scrollable preview, and shell navigation demo](docs/assets/ctree-demo.gif)
 
 See [how ctree works and its terminal requirements](docs/how-it-works.md) and
 the [development guide](docs/development.md) for implementation details.
@@ -70,8 +70,8 @@ ctree -L 3 . > tree.txt   # static output when redirected
 Use `j`/`k` or Up/Down to select a directory. Press Space or Right to see its
 direct children in a floating box. Press Enter to change the shell directory.
 Esc or Left closes the box; pressing Space or Right again also toggles it off.
-Page Up/Down moves five rows, and `q`, Ctrl-C, or Ctrl-Z exits. The box does
-not open files.
+Page Up/Down moves five rows in the tree, or scrolls the preview when it is
+open. Press `q`, Ctrl-C, or Ctrl-Z to exit. The box does not open files.
 
 Press `/` to search names in the displayed tree. ASCII matches are case-insensitive
 and update as you type. Enter keeps the selected match; Esc restores the
@@ -79,7 +79,8 @@ previous selection. After searching, `n` and `N` jump to the next and previous
 matches, wrapping around the tree. Search respects the current tree options.
 
 With a mouse, one click previews a directory and a second click on that same
-directory within 450 ms changes the shell directory. The wheel moves five rows.
+directory within 450 ms changes the shell directory. The wheel moves five rows
+in the tree, or scrolls the preview when the pointer is over it.
 
 Supported tree-style options are `-a`, `-d`, `-L N`, `-I PATTERN`, `-P PATTERN`,
 `-f`, `-p`, `-s`, `-h`, `-t`, `-r`, `-i`, `-F`, `-n`, `--dirsfirst`, and

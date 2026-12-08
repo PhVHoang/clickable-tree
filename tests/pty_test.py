@@ -6,6 +6,7 @@ import shlex
 import shutil
 import signal
 import sys
+import tempfile
 import time
 
 root = sys.argv[1]
@@ -199,3 +200,53 @@ check_search(b"/s\rn\r", os.path.join(root, "space dir"))
 check_search(b"/s\rN\r", os.path.join(root, "space dir"))
 check_search(b"/zzz\r\r", root)
 check_search(b"/space\x1b\r", root)
+
+
+def check_preview_scroll():
+    with tempfile.TemporaryDirectory() as preview_root:
+        for i in range(14):
+            os.mkdir(os.path.join(preview_root, f"item{i:02d}"))
+        child, pty_master = pty.fork()
+        if child == 0:
+            os.environ["TERM"] = "xterm"
+            os.execv("./ctree", ["./ctree", "-L", "1", preview_root])
+        try:
+            read_until(pty_master, b"Space/Right preview")
+            os.write(pty_master, b" ")
+            first = read_until(pty_master, b"Preview 1-9/14")
+            assert b"item00/" in first and b"item13/" not in first
+            os.write(pty_master, b"\x1b[6~")  # Page Down.
+            last = read_until(pty_master, b"Preview 6-14/14")
+            assert b"item13/" in last, "Page Down did not reveal the last child"
+            os.write(pty_master, b"\x1b[5~")  # Page Up.
+            first = read_until(pty_master, b"Preview 1-9/14")
+            assert b"item00/" in first, "Page Up did not restore the first child"
+            os.write(pty_master, b"\x1b[<65;25;3M")  # Wheel down over popup.
+            last = read_until(pty_master, b"Preview 6-14/14")
+            assert b"item13/" in last, "wheel did not scroll the popup"
+            os.write(pty_master, b"\x1b[<65;2;3M")  # Wheel outside popup.
+            closed = read_until(pty_master, b"j/k move")
+            assert b"Preview 6-14/14" not in closed, "wheel outside popup did not move the tree"
+            os.write(pty_master, b"q")
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                done, status = os.waitpid(child, os.WNOHANG)
+                if done:
+                    assert os.waitstatus_to_exitcode(status) == 0
+                    return
+                ready, _, _ = select.select([pty_master], [], [], 0.05)
+                if ready:
+                    try:
+                        os.read(pty_master, 65536)
+                    except OSError:
+                        pass
+            raise AssertionError("preview scroll test did not exit")
+        finally:
+            try:
+                os.kill(child, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            os.close(pty_master)
+
+
+check_preview_scroll()

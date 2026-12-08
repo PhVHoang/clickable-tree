@@ -28,7 +28,8 @@ file.
   color, HTML/JSON export, symlink-directory traversal, or full `tree` pattern
   syntax. `-P` filters files while retaining directory branches for navigation;
   `-I` accepts one glob. Unsupported options fail with a clear error.
-- The popup shows at most nine child rows and marks overflow with `...`.
+- The popup shows at most nine child rows at once; Page Up/Down or the mouse
+  wheel can scroll through the remaining children.
   The full tree remains navigable with scrolling. Filenames containing control
   characters are displayed with `?` substitutions.
 
