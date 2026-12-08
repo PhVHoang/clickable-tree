@@ -607,7 +607,7 @@ static int parse(int argc, char **argv, Options *o, int *first_path) {
         if (!strcmp(arg, "--")) { i++; break; }
         if (arg[0] != '-' || !arg[1]) break;
         if (!strcmp(arg, "--help")) { usage(stdout); exit(0); }
-        if (!strcmp(arg, "--version")) { puts("ctree 0.1.0"); exit(0); }
+        if (!strcmp(arg, "--version")) { puts("ctree 0.2.0"); exit(0); }
         if (!strcmp(arg, "--dirsfirst")) { o->dirs_first = true; continue; }
         if (!strcmp(arg, "--noreport")) { o->no_report = true; continue; }
         if (!strcmp(arg, "--plain")) { o->plain = true; continue; }
