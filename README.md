@@ -4,7 +4,7 @@
 in an interactive terminal, lets you inspect and enter directories with a
 keyboard or mouse. It builds on macOS and Linux with a C compiler and `make`.
 
-![ctree search, scrollable preview, and shell navigation demo](docs/assets/ctree-demo.gif)
+![ctree search and scrollable preview demo](docs/assets/ctree-search-scroll-demo.gif)
 
 See [how ctree works and its terminal requirements](docs/how-it-works.md) and
 the [development guide](docs/development.md) for implementation details.
