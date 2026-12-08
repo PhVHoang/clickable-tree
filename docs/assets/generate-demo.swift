@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 let width: CGFloat = 900
 let height: CGFloat = 520
-let output = URL(fileURLWithPath: "docs/assets/ctree-demo.gif")
+let output = URL(fileURLWithPath: "docs/assets/ctree-search-scroll-demo.gif")
 
 let background = NSColor(calibratedRed: 0.055, green: 0.067, blue: 0.09, alpha: 1)
 let panel = NSColor(calibratedRed: 0.09, green: 0.11, blue: 0.145, alpha: 1)
@@ -41,7 +41,7 @@ struct Scene {
 }
 
 let scenes = [
-    Scene(selected: 0, popupPage: nil, shell: false, search: nil, hint: "ctree ~/Projects", duration: 1.2),
+    Scene(selected: 0, popupPage: nil, shell: false, search: nil, hint: "Search and scroll directories", duration: 2.0),
     Scene(selected: 2, popupPage: nil, shell: false, search: "/click", hint: "/click  search by name", duration: 1.7),
     Scene(selected: 2, popupPage: nil, shell: false, search: nil, hint: "Enter  keep the match", duration: 0.9),
     Scene(selected: 2, popupPage: 0, shell: false, search: nil, hint: "Space  preview children 1–4", duration: 1.7),
@@ -59,7 +59,7 @@ let tree = [
     "└── notes",
 ]
 
-func makeFrame(_ scene: Scene) -> CGImage {
+func makeFrame(_ scene: Scene, overview: Bool) -> CGImage {
     let image = NSImage(size: NSSize(width: width, height: height))
     image.lockFocus()
     background.setFill()
@@ -74,7 +74,25 @@ func makeFrame(_ scene: Scene) -> CGImage {
     }
     text("ctree — interactive directory tree", 145, height - 67, color: muted, font: small)
 
-    if scene.shell {
+    if overview {
+        roundedRect(NSRect(x: 48, y: 154, width: 390, height: 244), radius: 9, color: background)
+        roundedRect(NSRect(x: 458, y: 154, width: 370, height: 244), radius: 9, color: background)
+        text("1  SEARCH BY NAME", 72, 354, color: cyan, font: bold)
+        text("/click", 72, 304, color: yellow, font: bold)
+        text("├── api-server", 72, 263)
+        roundedRect(NSRect(x: 65, y: 211, width: 346, height: 38), radius: 5,
+                    color: NSColor(calibratedRed: 0.12, green: 0.35, blue: 0.40, alpha: 1))
+        text("├── clickable-tree", 72, 219, font: bold)
+        text("Enter keeps the match", 72, 176, color: muted, font: small)
+        text("2  SCROLL PREVIEW", 482, 354, color: yellow, font: bold)
+        text("clickable-tree/", 482, 310, color: foreground)
+        text("5–8/8", 747, 314, color: muted, font: small)
+        text("├── tests/", 482, 269)
+        text("├── Makefile", 482, 235)
+        text("└── CHANGELOG.md", 482, 201)
+        text("PgDown or mouse wheel", 482, 169, color: muted, font: small)
+        text("Find with /    Scroll with PgUp/PgDn or wheel", 58, 78, color: muted, font: small)
+    } else if scene.shell {
         text("~/Projects/clickable-tree", 58, height - 132, color: cyan, font: bold)
         text("% pwd", 58, height - 174, color: foreground)
         text("/Users/demo/Projects/clickable-tree", 58, height - 216, color: green)
@@ -130,8 +148,8 @@ CGImageDestinationSetProperties(destination, [
     kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]
 ] as CFDictionary)
 
-for scene in scenes {
-    CGImageDestinationAddImage(destination, makeFrame(scene), [
+for (index, scene) in scenes.enumerated() {
+    CGImageDestinationAddImage(destination, makeFrame(scene, overview: index == 0), [
         kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: scene.duration]
     ] as CFDictionary)
 }
